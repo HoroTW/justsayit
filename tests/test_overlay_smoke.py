@@ -21,6 +21,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gtk  # noqa: E402
 
+from justsayit.audio import State
 from justsayit.config import Config
 from justsayit.overlay import OverlayWindow
 
@@ -122,6 +123,29 @@ def test_overlay_methods_exist():
         assert callable(getattr(overlay, name, None)), (
             f"OverlayWindow.{name} missing or not callable"
         )
+
+
+def test_late_paste_does_not_hide_next_recording():
+    cfg = Config()
+    overlay = _construct_overlay(cfg)
+    assert isinstance(overlay, OverlayWindow), overlay
+    try:
+        overlay._apply_state(State.MANUAL)
+        overlay._apply_state(State.IDLE)
+        overlay._apply_detected_text("first recording", llm_pending=False)
+        overlay._apply_state(State.MANUAL)
+        overlay._start_linger()
+        assert overlay._linger_source is None
+        overlay._finish_linger()
+        assert overlay.get_visible()
+        cfg.overlay.result_linger_ms = 0
+        overlay._start_linger()
+        assert overlay.get_visible()
+        overlay._apply_state(State.IDLE)
+        overlay._start_linger()
+        assert not overlay.get_visible()
+    finally:
+        overlay.destroy()
 
 
 def test_partial_text_uses_uncertain_opacity_until_final_result():

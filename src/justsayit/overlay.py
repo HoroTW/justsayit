@@ -1501,6 +1501,9 @@ class OverlayWindow(Gtk.ApplicationWindow):
         return False
 
     def _start_linger(self) -> bool:
+        # A previous paste can finish after the next recording has started.
+        if self._state is not State.IDLE:
+            return False
         if self._assistant_mode:
             return False  # stay open until manually dismissed
         if self._error_active:
@@ -1517,7 +1520,8 @@ class OverlayWindow(Gtk.ApplicationWindow):
 
     def _finish_linger(self) -> bool:
         self._linger_source = None
-        self._force_hide()
+        if self._state is State.IDLE:
+            self._force_hide()
         return False
 
     def _force_hide(self) -> bool:
