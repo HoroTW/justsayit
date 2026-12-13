@@ -48,6 +48,7 @@ def _build_multipart(
     wav_bytes: bytes,
     model: str,
     language: str = "",
+    hotwords: list[str] | None = None,
     response_format: str = "json",
 ) -> tuple[bytes, str]:
     """Hand-built multipart/form-data payload.
@@ -76,6 +77,9 @@ def _build_multipart(
     field("response_format", response_format)
     if language:
         field("language", language)
+    for word in hotwords or ():
+        if word.strip():
+            field("keywords[]", word.strip())
     parts.append(f"--{boundary}--\r\n".encode("utf-8"))
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
@@ -116,6 +120,7 @@ class OpenAIWhisperTranscriber(TranscriberBase):
             wav_bytes=wav_bytes,
             model=self.cfg.model.openai_model,
             language=self.cfg.model.openai_language,
+            hotwords=self.cfg.model.openai_hotwords,
         )
         url = self.cfg.model.openai_endpoint.rstrip("/") + "/audio/transcriptions"
         req = urllib.request.Request(

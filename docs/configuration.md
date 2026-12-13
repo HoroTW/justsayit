@@ -36,9 +36,24 @@ backend = "parakeet"   # default — local, offline, GPU-friendly
 | `whisper` | Local faster-whisper | `uv pip install -e ".[whisper]"`, then set `model.whisper_model` (default `Systran/faster-distil-whisper-large-v3`) |
 | `openai` | Any OpenAI-compatible HTTP endpoint (OpenAI, Groq, vLLM, faster-whisper-server, whisper.cpp …) | Set `model.openai_endpoint`, `model.openai_model`, drop your key into `~/.config/justsayit/.env` |
 
-Local model downloads are skipped when `backend = "openai"` — only the
-tiny Silero VAD ONNX is fetched (we never stream audio to the network
-just to detect silence).
+The `openai` backend downloads only the small local Silero VAD model
+unless you enable the Parakeet fallback below.
+
+For endpoints supporting `keywords[]`, set `openai_hotwords = ["Ada", "Zürich"]`
+under `[model]` to send preferred spellings with every transcription request.
+The default empty list sends no hints. These are suggestions, not replacements.
+
+Set `openai_realtime = true` under `[model]` for Dictate-compatible servers.
+Manual recordings stream to the same base URL over WebSocket (`/realtime`)
+with the configured hotwords. Stop requests one final transcript instead of
+repeated HTTP previews. Cancel discards the turn, but audio already sent has
+reached the server. Explicit retries and auto-listen still use HTTP.
+With `openai_realtime_parakeet_fallback = true`, Just Say It prepares the
+local Parakeet model on startup. If streaming fails, Parakeet transcribes
+the whole recording locally. The next recording uses the server again.
+Cancelled recordings and successful empty transcripts do not trigger fallback.
+Use `backend = "parakeet"` for local-only speech recognition.
+
 
 `justsayit show-defaults config` lists every backend-specific knob
 (`whisper_device`, `whisper_compute_type`, `openai_language`,

@@ -25,6 +25,7 @@ import queue
 import threading
 import time
 import wave
+from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -33,6 +34,7 @@ import numpy as np
 import sounddevice as sd
 
 from justsayit.config import Config
+from justsayit.realtime import RealtimeSession
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +74,7 @@ class Segment:
     # the hotkey modifier keys.
     stop_requested_at: float | None = None
     is_final: bool = True   # False for partial stream chunks; True for the closing segment
+    realtime_result: Future[str] | None = None
 
 
 def _find_silence_split(samples: np.ndarray, sr: int, min_samples: int, max_samples: int) -> int | None:
@@ -132,6 +135,7 @@ class AudioEngine:
         self.on_level = on_level or (lambda _: None)
 
         self._state = State.IDLE
+        self._realtime: RealtimeSession | None = None
         self._buffer: list[np.ndarray] = []
         self._buffer_samples = 0
         self._debug_dump_buffer: list[np.ndarray] = []
@@ -390,8 +394,10 @@ class AudioEngine:
 
     def _append(self, samples: np.ndarray) -> None:
         self._buffer.append(samples)
+        if self._realtime is not None:
+            self._realtime.append(samples)
         self._buffer_samples += len(samples)
-        if self.cfg.audio.debug_dump_dir is not None:
+        if self.cfg.audio.debug_dump_dir is not None and self._realtime is None:
             self._debug_dump_buffer.append(samples)
 
     def _flush(self) -> np.ndarray:
@@ -494,9 +500,16 @@ class AudioEngine:
             stop_requested_at=stop_at,
             is_final=True,
         )
+        if self._realtime is not None:
+            if secs < self.cfg.audio.skip_segments_below_seconds:
+                self._realtime.abort()
+            else:
+                seg.realtime_result = self._realtime.finish()
+            self._realtime = None
         log.info("emitting segment: %.2fs reason=%s", secs, reason)
         if self.cfg.audio.debug_dump_dir is not None:
-            dump_samples = self._flush_debug_dump_buffer()
+            dump_samples = self._flush_debug_dump_buffer() if seg.realtime_result is None else samples
+            self._reset_debug_dump_buffer()
             if len(dump_samples) == 0:
                 dump_samples = samples
             self._dump_debug_wav(
@@ -611,6 +624,10 @@ class AudioEngine:
             # segment so nothing is transcribed or pasted.
             if external_abort:
                 self._external_abort.clear()
+                self._external_start.clear()
+                if self._realtime is not None:
+                    self._realtime.abort()
+                    self._realtime = None
                 self._external_stop.clear()
                 self._stop_requested_at = None
                 if self._state is not State.IDLE:
@@ -635,6 +652,10 @@ class AudioEngine:
                 if self._state in (State.IDLE, State.VALIDATING):
                     if self._state is State.IDLE:
                         self._consume_lookback()
+                    if self.cfg.model.backend == "openai" and self.cfg.model.openai_realtime:
+                        self._realtime = RealtimeSession(self.cfg)
+                        for block in self._buffer:
+                            self._realtime.append(block)
                     self._set_state(State.MANUAL)
 
             if self._state is State.IDLE:
@@ -722,6 +743,7 @@ class AudioEngine:
             # thread can start work in parallel with continued capture.
             if (
                 self._state in (State.MANUAL, State.RECORDING)
+                and self._realtime is None
                 and not external_stop  # let stop_manual handle the final emission
                 and not external_abort
             ):
@@ -758,7 +780,10 @@ class AudioEngine:
             elif self._lookback_chunks:
                 self._reset_lookback()
 
-        if self._buffer_samples:
+        if self._realtime is not None:
+            self._realtime.abort()
+            self._realtime = None
+        elif self._buffer_samples:
             self._emit("shutdown")
         log.info("audio worker exited")
 

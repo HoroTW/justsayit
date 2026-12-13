@@ -180,6 +180,11 @@ class ModelConfig:
     openai_api_key_env: str = "OPENAI_API_KEY"
     # Optional ISO-639-1 language hint sent to the API (empty = auto).
     openai_language: str = ""
+    # Optional spelling hints for endpoints supporting keywords[].
+    openai_hotwords: list[str] = field(default_factory=list)
+    # Stream manual recordings to /realtime instead of uploading previews.
+    openai_realtime: bool = False
+    openai_realtime_parakeet_fallback: bool = False
     # HTTP timeout (seconds) for the transcription request.
     openai_timeout: float = 60.0
     # Retry count + delay for transient HTTP errors (408, 429, 5xx, …).

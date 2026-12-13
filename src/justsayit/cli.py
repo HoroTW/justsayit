@@ -166,11 +166,12 @@ class App:
         # Always fetch the VAD model so the tray's auto-listen toggle
         # works regardless of whether it was enabled at startup.
         if self.cfg.model.backend == "openai":
-            # Remote STT — no local ASR model to download. VAD is still
-            # local (we don't want to stream audio over the network just
-            # to detect silence) so fetch the tiny silero ONNX.
-            self.vad_path = ensure_vad(self.cfg)
-            log.info("openai backend: VAD ready, transcription via remote endpoint")
+            if self.cfg.model.openai_realtime and self.cfg.model.openai_realtime_parakeet_fallback:
+                self.vad_path = ensure_models(self.cfg, want_vad=True).vad
+                log.info("realtime transcription with local Parakeet fallback")
+            else:
+                self.vad_path = ensure_vad(self.cfg)
+                log.info("openai backend: VAD ready, transcription via remote endpoint")
         elif self.cfg.model.backend == "whisper":
             self.vad_path = ensure_vad(self.cfg)
             log.info("whisper backend: VAD ready, Whisper model loads on first use")

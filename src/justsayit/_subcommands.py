@@ -104,7 +104,9 @@ def _write_default_config(force: bool = False, backend: str | None = None) -> No
 def _download_models_only() -> int:
     ensure_dirs()
     cfg = load_config()
-    if cfg.model.backend == "openai":
+    if cfg.model.backend == "openai" and not (
+        cfg.model.openai_realtime and cfg.model.openai_realtime_parakeet_fallback
+    ):
         from justsayit.model import ensure_vad
         vad = ensure_vad(cfg, force=False)
         print(f"openai backend — VAD model ready: {vad}")

@@ -65,6 +65,8 @@
           sherpa-onnx
           sounddevice
           numpy
+          soxr
+          websockets
           platformdirs
           pygobject3
           tomlkit

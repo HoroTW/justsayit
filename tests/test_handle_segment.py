@@ -8,6 +8,7 @@ test process under a systemd scope or with LD_PRELOAD set.
 from __future__ import annotations
 
 import time
+from concurrent.futures import Future
 
 import numpy as np
 import pytest
@@ -638,6 +639,31 @@ def _make_pipeline_with_transcriber(transcriber: TranscriberBase) -> "SegmentPip
         paster=None,
         no_paste=True,
     )
+
+
+def test_realtime_failure_uses_full_recording_then_returns_to_server(monkeypatch, capsys):
+    from justsayit.transcribe_parakeet import ParakeetTranscriber
+
+    pipe = _make_pipeline_with_transcriber(TranscriberBase())
+    pipe.cfg.model.openai_realtime_parakeet_fallback = True
+    samples = np.linspace(-0.2, 0.2, 48000, dtype=np.float32)
+    calls = []
+
+    def local(self, audio, rate):
+        np.testing.assert_array_equal(audio, samples)
+        calls.append(rate)
+        return "local result"
+
+    monkeypatch.setattr(ParakeetTranscriber, "transcribe", local)
+    for outcome in (ConnectionError("offline"), "remote result", ""):
+        result = Future()
+        if isinstance(outcome, Exception):
+            result.set_exception(outcome)
+        else:
+            result.set_result(outcome)
+        pipe.handle(Segment(samples, 16000, "manual", realtime_result=result))
+    assert calls == [16000]
+    assert capsys.readouterr().out.splitlines() == ["local result", "remote result"]
 
 
 def test_streaming_partials_are_replaced_by_final_transcription(capsys):

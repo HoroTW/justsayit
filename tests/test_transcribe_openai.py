@@ -133,11 +133,12 @@ def test_transcribe_posts_to_audio_transcriptions(monkeypatch):
     assert fake.captured["headers"]["Content-type"].startswith("multipart/form-data")
     # The body must contain a real WAV (RIFF header)
     assert b"RIFF" in fake.captured["data"]
+    assert b'name="keywords[]"' not in fake.captured["data"]
     assert fake.captured["timeout"] == pytest.approx(60.0)
 
 
-def test_transcribe_includes_language_when_set(monkeypatch):
-    cfg = _make_cfg(openai_language="de")
+def test_transcribe_includes_language_and_hotwords_when_set(monkeypatch):
+    cfg = _make_cfg(openai_language="de", openai_hotwords=["Flóki", " ", "Forgejo", "forgejo "])
     t = OpenAIWhisperTranscriber(cfg)
     fake = _fake_urlopen_returning(json.dumps({"text": "hallo"}).encode())
     import justsayit.transcribe_openai as mod
@@ -146,6 +147,10 @@ def test_transcribe_includes_language_when_set(monkeypatch):
     t.transcribe(np.zeros(1600, dtype=np.float32), 16000)
     assert b'name="language"' in fake.captured["data"]
     assert b"\r\n\r\nde\r\n" in fake.captured["data"]
+    body = fake.captured["data"]
+    assert body.count(b'name="keywords[]"') == 3
+    for word in ("Flóki", "Forgejo", "forgejo"):
+        assert f'name="keywords[]"\r\n\r\n{word}\r\n'.encode() in body
 
 
 def test_transcribe_handles_text_response_format(monkeypatch):

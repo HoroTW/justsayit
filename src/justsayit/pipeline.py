@@ -91,6 +91,7 @@ class SegmentPipeline:
         self.assistant_mode: bool = False                       # set externally
         self.on_error = on_error
         self.enqueue_segment = enqueue_segment
+        self._local_fallback: TranscriberBase | None = None
         self._last_transcription_time: float | None = None
         self._last_detected_text: str | None = None
         self.last_was_assistant_mode: bool = False
@@ -286,7 +287,10 @@ class SegmentPipeline:
         duration = len(seg.samples) / seg.sample_rate
         min_duration = self.cfg.audio.skip_segments_below_seconds
         had_stream_audio = bool(self._stream_final_raws or self._stream_pending_audio)
-        self._append_stream_audio(seg.samples, seg.sample_rate)
+        # Explicit retries use the full recording over HTTP, not a stale future.
+        realtime, seg.realtime_result = seg.realtime_result, None
+        if realtime is None:
+            self._append_stream_audio(seg.samples, seg.sample_rate)
 
         if not had_stream_audio and min_duration > 0 and duration < min_duration:
             log.info(
@@ -301,25 +305,36 @@ class SegmentPipeline:
                 self.overlay.push_hide()
             return
 
-        pending_samples = (
-            np.concatenate(self._stream_pending_audio)
-            if self._stream_pending_audio
-            else np.empty(0, dtype=np.float32)
-        )
-        pending_duration = len(pending_samples) / seg.sample_rate
-        log.info(
-            "transcribing final tail %.2fs (reason=%s, finalized_chunks=%d)",
-            pending_duration,
-            seg.reason,
-            len(self._stream_final_raws),
-        )
+        if realtime is None:
+            pending_samples = (
+                np.concatenate(self._stream_pending_audio)
+                if had_stream_audio and self._stream_pending_audio else seg.samples
+            )
+            log.info("transcribing final tail %.2fs (reason=%s, finalized_chunks=%d)",
+                     len(pending_samples) / seg.sample_rate, seg.reason, len(self._stream_final_raws))
+        else:
+            log.info("waiting for realtime transcript (%.2fs)", duration)
         t0 = time.monotonic()
         try:
-            final_raw = (
-                self.transcriber.transcribe(pending_samples, seg.sample_rate).strip()
-                if len(pending_samples)
-                else ""
-            )
+            if realtime is not None:
+                if realtime.cancelled():
+                    return
+                try:
+                    final_raw = realtime.result(timeout=self.cfg.model.openai_timeout + 15)
+                except Exception:
+                    if not self.cfg.model.openai_realtime_parakeet_fallback:
+                        raise
+                    log.warning("realtime failed; transcribing full recording locally with Parakeet",
+                                exc_info=True)
+                    if self._local_fallback is None:
+                        from justsayit.transcribe_parakeet import ParakeetTranscriber
+
+                        self._local_fallback = ParakeetTranscriber(self.cfg)
+                    final_raw = self._local_fallback.transcribe(seg.samples, seg.sample_rate).strip()
+            elif len(pending_samples):
+                final_raw = self.transcriber.transcribe(pending_samples, seg.sample_rate).strip()
+            else:
+                final_raw = ""
         except Exception as exc:
             log.exception("transcription failed")
             self._partial_raws.clear()
