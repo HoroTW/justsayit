@@ -75,6 +75,7 @@ class Segment:
     stop_requested_at: float | None = None
     is_final: bool = True   # False for partial stream chunks; True for the closing segment
     realtime_result: Future[str] | None = None
+    fallback_result: Future[str] | None = None
 
 
 def _find_silence_split(samples: np.ndarray, sr: int, min_samples: int, max_samples: int) -> int | None:

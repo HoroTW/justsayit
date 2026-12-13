@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
+from concurrent.futures import Future
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
@@ -25,6 +27,7 @@ log = logging.getLogger(__name__)
 _CHUNK_PREVIEW_MIN_SECONDS = 3.0
 _CHUNK_PREVIEW_INTERVAL_SECONDS = 3.0
 _FINALIZE_MIN_TAIL_SECONDS = 8.0
+_MAX_AUTO_FALLBACK_SECONDS = 900
 
 
 def _lowercase_preview_start(text: str) -> str:
@@ -92,6 +95,10 @@ class SegmentPipeline:
         self.on_error = on_error
         self.enqueue_segment = enqueue_segment
         self._local_fallback: TranscriberBase | None = None
+        self._fallback_lock = threading.Lock()
+        self._fallback_running = False
+        self._recording_epoch = 0
+        self._pending_fallback: Segment | None = None
         self._last_transcription_time: float | None = None
         self._last_detected_text: str | None = None
         self.last_was_assistant_mode: bool = False
@@ -238,9 +245,65 @@ class SegmentPipeline:
                 self._stream_chunk_preview_raw,
             )
 
+    def supersede_fallback(self) -> None:
+        # A late result must not paste into a newer recording's target.
+        with self._fallback_lock:
+            self._recording_epoch += 1
+            self._pending_fallback = None
+
+    def _transcribe_locally(self, seg: "Segment") -> str:
+        if self._local_fallback is None:
+            from justsayit.transcribe_parakeet import ParakeetTranscriber
+
+            self._local_fallback = ParakeetTranscriber(self.cfg)
+        return self._local_fallback.transcribe(seg.samples, seg.sample_rate).strip()
+
+    def _start_fallback(self, seg: "Segment", epoch: int) -> None:
+        enqueue = self.enqueue_segment
+        assert enqueue is not None
+        with self._fallback_lock:
+            if epoch != self._recording_epoch:
+                return
+            self._pending_fallback = seg
+            seg.fallback_result = Future()
+            if self._fallback_running:
+                return
+            self._fallback_running = True
+
+        def run() -> None:
+            # Only recognition runs here. Filters, session state and paste
+            # stay serialized on the normal segment worker.
+            while True:
+                with self._fallback_lock:
+                    current = self._pending_fallback
+                    if current is None:
+                        self._fallback_running = False
+                        return
+                    result = current.fallback_result
+                assert result is not None
+                try:
+                    result.set_result(self._transcribe_locally(current))
+                except Exception as exc:
+                    result.set_exception(exc)
+                with self._fallback_lock:
+                    if self._pending_fallback is not current:
+                        continue
+                    self._fallback_running = False
+                enqueue(current)
+                return
+
+        threading.Thread(target=run, name="justsayit-fallback", daemon=True).start()
+
     def handle(self, seg: "Segment", *, consume_clipboard_fn=None, is_continue: bool = False) -> None:
         """Process one audio segment end-to-end."""
         from justsayit.paste import PasteError
+
+        with self._fallback_lock:
+            epoch = self._recording_epoch
+            fallback, seg.fallback_result = seg.fallback_result, None
+            if fallback is not None and self._pending_fallback is not seg:
+                return
+            self._pending_fallback = None
 
         # Partial stream-chunks: transcribe for preview, and separately
         # finalize longer quality chunks while recording continues. The
@@ -289,7 +352,7 @@ class SegmentPipeline:
         had_stream_audio = bool(self._stream_final_raws or self._stream_pending_audio)
         # Explicit retries use the full recording over HTTP, not a stale future.
         realtime, seg.realtime_result = seg.realtime_result, None
-        if realtime is None:
+        if realtime is None and fallback is None:
             self._append_stream_audio(seg.samples, seg.sample_rate)
 
         if not had_stream_audio and min_duration > 0 and duration < min_duration:
@@ -305,18 +368,20 @@ class SegmentPipeline:
                 self.overlay.push_hide()
             return
 
-        if realtime is None:
+        if realtime is None and fallback is None:
             pending_samples = (
                 np.concatenate(self._stream_pending_audio)
                 if had_stream_audio and self._stream_pending_audio else seg.samples
             )
             log.info("transcribing final tail %.2fs (reason=%s, finalized_chunks=%d)",
                      len(pending_samples) / seg.sample_rate, seg.reason, len(self._stream_final_raws))
-        else:
+        elif realtime is not None:
             log.info("waiting for realtime transcript (%.2fs)", duration)
         t0 = time.monotonic()
         try:
-            if realtime is not None:
+            if fallback is not None:
+                final_raw = fallback.result()
+            elif realtime is not None:
                 if realtime.cancelled():
                     return
                 try:
@@ -324,13 +389,17 @@ class SegmentPipeline:
                 except Exception:
                     if not self.cfg.model.openai_realtime_parakeet_fallback:
                         raise
+                    if duration > _MAX_AUTO_FALLBACK_SECONDS:
+                        raise RuntimeError(
+                            "Recording exceeds 15 minutes; automatic local fallback skipped. "
+                            "Retry to transcribe via HTTP."
+                        ) from None
                     log.warning("realtime failed; transcribing full recording locally with Parakeet",
                                 exc_info=True)
-                    if self._local_fallback is None:
-                        from justsayit.transcribe_parakeet import ParakeetTranscriber
-
-                        self._local_fallback = ParakeetTranscriber(self.cfg)
-                    final_raw = self._local_fallback.transcribe(seg.samples, seg.sample_rate).strip()
+                    if self.enqueue_segment is not None:
+                        self._start_fallback(seg, epoch)
+                        return
+                    final_raw = self._transcribe_locally(seg)
             elif len(pending_samples):
                 final_raw = self.transcriber.transcribe(pending_samples, seg.sample_rate).strip()
             else:

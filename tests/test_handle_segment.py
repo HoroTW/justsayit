@@ -7,6 +7,8 @@ test process under a systemd scope or with LD_PRELOAD set.
 
 from __future__ import annotations
 
+import queue
+import threading
 import time
 from concurrent.futures import Future
 
@@ -664,6 +666,72 @@ def test_realtime_failure_uses_full_recording_then_returns_to_server(monkeypatch
         pipe.handle(Segment(samples, 16000, "manual", realtime_result=result))
     assert calls == [16000]
     assert capsys.readouterr().out.splitlines() == ["local result", "remote result"]
+
+
+def _realtime_segment(seconds, outcome):
+    result = Future()
+    if isinstance(outcome, Exception):
+        result.set_exception(outcome)
+    else:
+        result.set_result(outcome)
+    samples = np.broadcast_to(np.float32(0), (int(seconds * 16000),))
+    return Segment(samples, 16000, "manual", realtime_result=result)
+
+
+@pytest.mark.parametrize("seconds", [900.01, 14625.63])
+def test_oversize_failure_offers_http_retry_without_local_work(seconds, capsys):
+    http = _CountingTranscriber("retried")
+    pipe = _make_pipeline_with_transcriber(http)
+    pipe.cfg.model.openai_realtime_parakeet_fallback = True
+    pipe._local_fallback = _CountingTranscriber()
+    errors, retries = [], []
+    pipe.on_error = lambda *args: errors.append(args)
+    pipe.enqueue_segment = retries.append
+    pipe.handle(_realtime_segment(seconds, ConnectionError("buffer_too_long")))
+    assert "15 minutes" in errors[0][1]
+    assert pipe._local_fallback.calls == http.calls == 0
+    errors[0][2]()
+    pipe.handle(retries.pop())
+    assert capsys.readouterr().out.strip() == "retried"
+
+
+def test_realtime_bypasses_blocked_local_and_suppresses_stale_paste(capsys):
+    pipe = _make_pipeline_with_transcriber(TranscriberBase())
+    pipe.cfg.model.openai_realtime_parakeet_fallback = True
+    ready = queue.Queue()
+    pipe.enqueue_segment = ready.put
+    started, release = threading.Event(), threading.Event()
+
+    class SlowLocal(_StubTranscriber):
+        def transcribe(self, samples, sample_rate):
+            started.set()
+            assert release.wait(3)
+            return "old"
+
+    pipe._local_fallback = SlowLocal("old")
+    old = _realtime_segment(900, ConnectionError("offline"))
+    try:
+        pipe.handle(old)
+        assert started.wait(1)
+        pipe.handle(_realtime_segment(113.07, "new"))
+        assert capsys.readouterr().out.strip() == "new"
+    finally:
+        release.set()
+    assert old.fallback_result.result(timeout=1) == "old"
+    pipe.handle(old)  # Simulate a stale completion already in the queue.
+    assert capsys.readouterr().out == ""
+
+
+def test_background_fallback_returns_to_normal_pipeline(capsys):
+    pipe = _make_pipeline_with_transcriber(TranscriberBase())
+    pipe.cfg.model.openai_realtime_parakeet_fallback = True
+    pipe._local_fallback = _CountingTranscriber("local")
+    ready = queue.Queue()
+    pipe.enqueue_segment = ready.put
+    pipe.handle(_realtime_segment(900, ConnectionError("offline")))
+    pipe.handle(ready.get(timeout=1))
+    assert capsys.readouterr().out.strip() == "local"
+    assert pipe._local_fallback.calls == 1
 
 
 def test_streaming_partials_are_replaced_by_final_transcription(capsys):

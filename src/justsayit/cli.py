@@ -211,7 +211,7 @@ class App:
             try:
                 self._seg_q.put_nowait(seg)
             except queue.Full:
-                log.warning("retry: transcription queue full; dropping segment")
+                log.warning("transcription queue full; dropping retry or fallback result")
 
         self.pipeline = SegmentPipeline(
             self.cfg,
@@ -355,6 +355,8 @@ class App:
             prev = prev_state[0]
             prev_state[0] = state
             if prev is State.IDLE and state in (State.VALIDATING, State.MANUAL):
+                if self.pipeline is not None:
+                    self.pipeline.supersede_fallback()
                 if self.transcriber is not None:
                     threading.Thread(
                         target=self.transcriber.prime,
@@ -1099,6 +1101,8 @@ class App:
             return
         is_continue = self._continue_window_active
         self.pipeline.handle(seg, consume_clipboard_fn=self._consume_clipboard_context, is_continue=is_continue)
+        if seg.fallback_result is not None:
+            return
         if is_continue and self._continue_window_active:
             GLib.idle_add(self._reset_continue_timer)
         # Show redo buttons when a postprocessor ran on this segment.

@@ -50,7 +50,9 @@ repeated HTTP previews. Cancel discards the turn, but audio already sent has
 reached the server. Explicit retries and auto-listen still use HTTP.
 With `openai_realtime_parakeet_fallback = true`, Just Say It prepares the
 local Parakeet model on startup. If streaming fails, Parakeet transcribes
-the whole recording locally. The next recording uses the server again.
+recordings up to 15 minutes long in the background. For longer recordings,
+use Retry to send the recording over HTTP. Starting a new recording supersedes
+any pending local result so it cannot paste over the new dictation.
 Cancelled recordings and successful empty transcripts do not trigger fallback.
 Use `backend = "parakeet"` for local-only speech recognition.
 
