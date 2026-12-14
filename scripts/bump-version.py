@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """Bump justsayit's version string across every file that hardcodes it.
 
-The version lives in three places that have to stay in lock-step
-(otherwise `pyproject` says one thing, the running app reports another,
-and `nix build` produces a third). This script edits all of them
-atomically: each file is read, the exact `version = "<old>"` (or
-`__version__ = "<old>"`) line is rewritten, and the file is written
-back. If any file's pattern fails to match (e.g. a line was renamed
-upstream), the script aborts before touching anything else, so you
-don't end up with half a bumped repo.
+Keep the runtime version in sync with `pyproject.toml`, which also
+supplies the Nix package version. Check both patterns before writing.
 
 Run from the repo root:
 
@@ -61,13 +55,6 @@ FILES: list[VersionFile] = [
         REPO_ROOT / "src" / "justsayit" / "__init__.py",
         re.compile(r'^(__version__\s*=\s*")(\d+\.\d+\.\d+)(")', re.MULTILINE),
         "src/justsayit/__init__.py __version__",
-    ),
-    VersionFile(
-        REPO_ROOT / "flake.nix",
-        re.compile(
-            r'(pname\s*=\s*"justsayit";\s*\n\s*version\s*=\s*")(\d+\.\d+\.\d+)(")',
-        ),
-        "flake.nix mkJustsayit version",
     ),
 ]
 
@@ -129,9 +116,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    # Pre-flight: make sure every file's pattern matches BEFORE writing
-    # anything. Catches "you renamed flake.nix's version line" cleanly,
-    # without leaving the repo half-bumped.
     current_versions = []
     for f in FILES:
         if not f.path.exists():

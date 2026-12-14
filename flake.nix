@@ -25,7 +25,7 @@
 
       mkJustsayit = llm: pkgs.python3Packages.buildPythonApplication {
         pname = "justsayit";
-        version = "0.24.18";
+        version = (builtins.fromTOML (builtins.readFile ./pyproject.toml)).project.version;
         pyproject = true;
         src = lib.cleanSource ./.;
 
