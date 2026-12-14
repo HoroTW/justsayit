@@ -1,7 +1,7 @@
 {
   description = "Local Parakeet voice dictation with Wayland overlay";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs = { nixpkgs, ... }:
     let

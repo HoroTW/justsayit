@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.21] - 2026-12-14
+
+- nix: switch all package variants and the development shell from nixos-unstable to the stable NixOS 26.11 release.
+
 ## [0.24.20] - 2026-12-14
 
 - nix: fix startup on hosts with an older glibc by loading GTK layer-shell only in JustSayIt, not in `systemd-run` or other external commands.
