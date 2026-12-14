@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.18] - 2026-12-14
+
+- nix: use Mesa's Vulkan driver directory directly and keep the development shell's GTK libraries and command-line tools in sync with the app.
+
 ## [0.24.17] - 2026-12-14
 
 - nix: update the local LLM packages to `llama-cpp-python` 0.3.38 from nixpkgs, retaining Gemma 4 and Qwen 3.5 support.
