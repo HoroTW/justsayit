@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.21] - 2026-12-14
+
+- nix: switch all package variants and the development shell from nixos-unstable to the stable NixOS 26.11 release.
+
+## [0.24.20] - 2026-12-14
+
+- nix: fix startup on hosts with an older glibc by loading GTK layer-shell only in JustSayIt, not in `systemd-run` or other external commands.
+
+## [0.24.19] - 2026-12-14
+
+- nix: read the package version directly from `pyproject.toml` so releases no longer require a separate version update in `flake.nix`.
+
+## [0.24.18] - 2026-12-14
+
+- nix: use Mesa's Vulkan driver directory directly and keep the development shell's GTK libraries and command-line tools in sync with the app.
+
+## [0.24.17] - 2026-12-14
+
+- nix: update the local LLM packages to `llama-cpp-python` 0.3.38 from nixpkgs, retaining Gemma 4 and Qwen 3.5 support.
+
 ## [0.24.16] - 2026-09-29
 
 - nix: include `tomlkit` in the application runtime dependencies so the Nix-installed CLI can load its configuration module.

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 # --- gtk4-layer-shell preload ---------------------------------------------
 # Layer-shell must be loaded *before* libwayland-client is pulled in. Once
-# any `gi.require_version("Gtk", "4.0")` runs, it's too late. Re-exec with
-# LD_PRELOAD set before we touch gi. Boot helpers live in _boot.py so this
-# module stays lean; importing _boot.py only uses os/sys, no GTK.
+# any `gi.require_version("Gtk", "4.0")` runs, it's too late.
 from justsayit._boot import (
     _app_id,
     _find_layer_shell_lib,
