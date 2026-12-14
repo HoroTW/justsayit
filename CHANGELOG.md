@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.17] - 2026-12-14
+
+- nix: update the local LLM packages to `llama-cpp-python` 0.3.38 from nixpkgs, retaining Gemma 4 and Qwen 3.5 support.
+
 ## [0.24.16] - 2026-09-29
 
 - nix: include `tomlkit` in the application runtime dependencies so the Nix-installed CLI can load its configuration module.

@@ -11,27 +11,13 @@
       # Runtime CLI tools justsayit shells out to.
       runtimeTools = with pkgs; [ wl-clipboard dotool ];
 
-      # nixpkgs ships llama-cpp-python 0.3.16, which predates the qwen35 / gemma4
-      # architectures.  Override the source to 0.3.20 (latest on PyPI) so all
-      # current models are supported while reusing the nixpkgs build recipe.
-      llama-cpp-python-new = pkgs.python3Packages.llama-cpp-python.overridePythonAttrs (_old: {
-        version = "0.3.20";
-        # PyPI sdist bundles llama.cpp inline (no submodules needed).
-        src = pkgs.fetchurl {
-          url = "https://files.pythonhosted.org/packages/45/95/c69c47c9c8dda97f712f5864688d13a22b0159aa9adae91a69067a728532/llama_cpp_python-0.3.20.tar.gz";
-          hash = "sha256-cPAbfZFdMcYX3GZhCjMsstUc3oTIsVLQmjUiBjI2FvU=";
-        };
-        # The nixpkgs patch is a macOS Metal test fix against 0.3.16's llama.cpp;
-        # it doesn't apply to 0.3.20 and is irrelevant on Linux.
-        patches = [];
-      });
-
-      # llama-cpp-python 0.3.20 rebuilt with Vulkan support for GPU inference.
-      llama-cpp-python-vulkan = llama-cpp-python-new.overridePythonAttrs (old: {
+      # nixpkgs exposes CUDA support, but not Vulkan.
+      llama-cpp-python-vulkan = pkgs.python3Packages.llama-cpp-python.overridePythonAttrs (old: {
         nativeBuildInputs = (old.nativeBuildInputs or []) ++ (with pkgs; [
           shaderc   # provides glslc, needed at compile time to build SPIR-V shaders
         ]);
         buildInputs = (old.buildInputs or []) ++ (with pkgs; [
+          spirv-headers
           vulkan-headers
           vulkan-loader
         ]);
@@ -52,9 +38,9 @@
         cp ${pkgs.mesa}/share/vulkan/icd.d/*.json $out/
       '';
 
-      mkJustsayit = { withLlm ? false, withVulkan ? false, llamaCppPython ? llama-cpp-python-new }: pkgs.python3Packages.buildPythonApplication {
+      mkJustsayit = { withLlm ? false, withVulkan ? false, llamaCppPython ? pkgs.python3Packages.llama-cpp-python }: pkgs.python3Packages.buildPythonApplication {
         pname = "justsayit";
-        version = "0.24.16";
+        version = "0.24.17";
         pyproject = true;
 
         src = pkgs.lib.cleanSource ./.;

@@ -64,10 +64,6 @@ FILES: list[VersionFile] = [
     ),
     VersionFile(
         REPO_ROOT / "flake.nix",
-        # The flake also overrides llama-cpp-python's version on a nearby
-        # line with the same 8-space indent, so indent alone can't pick
-        # out justsayit's. Anchor on the preceding `pname = "justsayit";`
-        # line — that pair is unique to the buildPythonApplication block.
         re.compile(
             r'(pname\s*=\s*"justsayit";\s*\n\s*version\s*=\s*")(\d+\.\d+\.\d+)(")',
         ),
