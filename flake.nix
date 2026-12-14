@@ -50,9 +50,7 @@
           makeWrapperArgs+=(
             "''${gappsWrapperArgs[@]}"
             "--suffix" "PATH" ":" "${lib.makeBinPath runtimeTools}"
-            # Load layer-shell before GTK without re-executing the Nix wrapper.
-            "--prefix" "LD_PRELOAD" ":" "${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so"
-            "--set" "_JUSTSAYIT_PRELOADED" "1"
+            "--set" "_JUSTSAYIT_LAYER_SHELL" "${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so"
             "--set-default" "ALSA_PLUGIN_DIR" "${pkgs.pipewire}/lib/alsa-lib"
             ${lib.optionalString (llm == "vulkan") ''
               # Add Mesa on non-NixOS hosts without replacing system drivers.

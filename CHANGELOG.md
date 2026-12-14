@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.20] - 2026-12-14
+
+- nix: fix startup on hosts with an older glibc by loading GTK layer-shell only in JustSayIt, not in `systemd-run` or other external commands.
+
 ## [0.24.19] - 2026-12-14
 
 - nix: read the package version directly from `pyproject.toml` so releases no longer require a separate version update in `flake.nix`.

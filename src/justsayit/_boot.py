@@ -124,6 +124,11 @@ def _find_layer_shell_lib() -> str | None:
 
 
 def _preload_layer_shell() -> None:
+    if lib := os.environ.get("_JUSTSAYIT_LAYER_SHELL"):
+        # Keep Nix's GTK out of host executables such as systemd-run.
+        import ctypes
+        ctypes.CDLL(lib)
+        return
     if os.environ.get("_JUSTSAYIT_PRELOADED") == "1":
         return
     lib = _find_layer_shell_lib()
