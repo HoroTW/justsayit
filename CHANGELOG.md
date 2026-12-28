@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.22] - 2026-12-28
+
+- paste: save the previous clipboard while the transcription is still running instead of afterwards, so dictated text lands sooner (about 150 ms on a laptop on battery). If transcription and LLM cleanup take longer than 2 seconds, the clipboard is read again right before pasting, so anything copied in the meantime is kept.
+
 ## [0.24.21] - 2026-12-14
 
 - nix: switch all package variants and the development shell from nixos-unstable to the stable NixOS 26.11 release.

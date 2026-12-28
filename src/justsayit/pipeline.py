@@ -377,6 +377,11 @@ class SegmentPipeline:
                      len(pending_samples) / seg.sample_rate, seg.reason, len(self._stream_final_raws))
         elif realtime is not None:
             log.info("waiting for realtime transcript (%.2fs)", duration)
+        if (
+            self.paster is not None and self.cfg.paste.enabled
+            and not self.no_paste and not self.assistant_mode
+        ):
+            self.paster.prepare()
         t0 = time.monotonic()
         try:
             if fallback is not None:

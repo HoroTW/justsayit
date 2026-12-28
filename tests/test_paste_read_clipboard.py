@@ -149,3 +149,40 @@ def test_paster_text_clipboard_restored_as_text(monkeypatch):
     p.paste("transcribed text")
 
     assert restore_text_calls == ["original text"]
+
+
+def _paster_with_clipboard(monkeypatch, clipboard: dict, restored: list) -> paste.Paster:
+    monkeypatch.setattr(paste, "read_clipboard_image", lambda **_: None)
+    monkeypatch.setattr(paste, "read_clipboard", lambda **_: clipboard["text"])
+    monkeypatch.setattr(paste, "copy_to_clipboard", lambda text, **_: None)
+    monkeypatch.setattr(paste, "restore_clipboard", lambda text, **_: restored.append(text))
+    monkeypatch.setattr(paste.Paster, "_send_key", lambda self, combo: None)
+    return paste.Paster(restore_delay_ms=0)
+
+
+def test_paster_uses_prepared_snapshot_only_once(monkeypatch):
+    clipboard, restored = {"text": "first"}, []
+    p = _paster_with_clipboard(monkeypatch, clipboard, restored)
+
+    p.prepare()
+    p._prepared[1].result(timeout=5)
+    clipboard["text"] = "second"
+    p.paste("dictation")
+    p.paste("dictation")
+
+    assert restored == ["first", "second"]
+
+
+def test_paster_rereads_clipboard_when_prepared_snapshot_is_stale(monkeypatch):
+    """Text copied during a slow transcription must survive the paste."""
+    clipboard, restored = {"text": "before"}, []
+    p = _paster_with_clipboard(monkeypatch, clipboard, restored)
+
+    p.prepare()
+    requested_at, snapshot = p._prepared
+    snapshot.result(timeout=5)
+    p._prepared = (requested_at - paste._SNAPSHOT_MAX_AGE_SECONDS - 1, snapshot)
+    clipboard["text"] = "copied meanwhile"
+    p.paste("dictation")
+
+    assert restored == ["copied meanwhile"]

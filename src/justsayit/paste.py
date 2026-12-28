@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import threading
 import time
+from concurrent.futures import Future
 
 log = logging.getLogger(__name__)
 
@@ -289,6 +290,12 @@ def _build_type_payload(text: str) -> bytes:
     return b"".join(parts)
 
 
+_ClipboardSnapshot = tuple[str | None, tuple[bytes, str] | None]
+
+# Restoring an older snapshot could clobber something the user copied meanwhile.
+_SNAPSHOT_MAX_AGE_SECONDS = 2.0
+
+
 class Paster:
     """Long-lived paster. Keeps a persistent ``dotool`` process warm so
     each paste skips the uinput cold-start cost. Thread-safe: ``paste``
@@ -320,6 +327,8 @@ class Paster:
         # doesn't clobber whatever the user had copied before.
         self._restore_clipboard = restore_clipboard and not self._type_directly
         self._dotool: subprocess.Popen | None = None
+        # (requested_at, snapshot) from ``prepare``, consumed by the next paste.
+        self._prepared: tuple[float, Future[_ClipboardSnapshot]] | None = None
         self._lock = threading.Lock()
 
     # --- lifecycle ---------------------------------------------------------
@@ -352,6 +361,29 @@ class Paster:
 
     # --- main API ---------------------------------------------------------
 
+    def prepare(self) -> None:
+        """Start the pre-paste clipboard snapshot in the background, so a
+        ``paste`` that follows shortly doesn't have to wait for wl-paste."""
+        if not self._restore_clipboard:
+            return
+        future: Future[_ClipboardSnapshot] = Future()
+
+        def _run() -> None:
+            try:
+                future.set_result(self._snapshot_clipboard())
+            except Exception as exc:
+                future.set_exception(exc)
+
+        self._prepared = (time.monotonic(), future)
+        threading.Thread(target=_run, name="clipboard-snapshot", daemon=True).start()
+
+    def _snapshot_clipboard(self) -> _ClipboardSnapshot:
+        # Try image first so we can restore it as binary (not as mangled text).
+        image = read_clipboard_image(timeout=self.timeout)
+        if image is not None:
+            return None, image
+        return read_clipboard(timeout=self.timeout), None
+
     def paste(self, text: str) -> None:
         """Inject text, with per-step timing logs."""
         if not text:
@@ -366,16 +398,18 @@ class Paster:
                 (t_key - t0) * 1000,
             )
         else:
-            # Snapshot the current clipboard before overwriting it. wl-paste
-            # blocks until the source app responds — usually fast but worth
-            # surfacing in the timing line so we can spot stalls.
-            # Try image first so we can restore it as binary (not as mangled text).
+            # Snapshot the current clipboard before overwriting it, unless
+            # ``prepare`` just did. wl-paste blocks until the source app
+            # responds — usually fast but worth surfacing in the timing line
+            # so we can spot stalls.
             old_clip: str | None = None
             old_clip_img: tuple[bytes, str] | None = None
             if self._restore_clipboard:
-                old_clip_img = read_clipboard_image(timeout=self.timeout)
-                if old_clip_img is None:
-                    old_clip = read_clipboard(timeout=self.timeout)
+                prepared, self._prepared = self._prepared, None
+                if prepared is not None and t0 - prepared[0] <= _SNAPSHOT_MAX_AGE_SECONDS:
+                    old_clip, old_clip_img = prepared[1].result()
+                else:
+                    old_clip, old_clip_img = self._snapshot_clipboard()
             t_snap = time.monotonic()
 
             copy_to_clipboard(text, timeout=self.timeout, sensitive=self._sensitive)

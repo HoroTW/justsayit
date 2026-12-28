@@ -734,6 +734,27 @@ def test_background_fallback_returns_to_normal_pipeline(capsys):
     assert pipe._local_fallback.calls == 1
 
 
+def test_clipboard_snapshot_starts_before_waiting_for_transcript():
+    events = []
+
+    class Paster:
+        def prepare(self):
+            events.append("prepare")
+
+        def paste(self, text):
+            events.append(text)
+
+    class Transcriber(TranscriberBase):
+        def transcribe(self, samples, sample_rate):
+            events.append("transcribe")
+            return "hello"
+
+    pipe = _make_pipeline_with_transcriber(Transcriber())
+    pipe.paster, pipe.no_paste = Paster(), False
+    pipe.handle(_make_seg())
+    assert events == ["prepare", "transcribe", "hello"]
+
+
 def test_streaming_partials_are_replaced_by_final_transcription(capsys):
     """Preview chunks update the UI, but final paste uses the final ASR pass."""
     pipe = _make_pipeline(["rough first", "rough second", "final corrected"])
