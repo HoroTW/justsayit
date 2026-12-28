@@ -734,6 +734,50 @@ def test_background_fallback_returns_to_normal_pipeline(capsys):
     assert pipe._local_fallback.calls == 1
 
 
+def test_realtime_failure_without_fallback_retries_full_recording_over_http(capsys):
+    seen, errors = [], []
+
+    class Http(TranscriberBase):
+        def transcribe(self, samples, sample_rate):
+            seen.append(len(samples))
+            return "retried"
+
+    pipe = _make_pipeline_with_transcriber(Http())
+    pipe.on_error = lambda *args: errors.append(args)
+    pipe.handle(_realtime_segment(5, ConnectionError("dropped")))
+    assert seen == [5 * 16000]
+    assert errors == []
+    assert capsys.readouterr().out.strip() == "retried"
+
+
+def test_failed_http_retry_reports_error_with_manual_retry(capsys):
+    class Http(TranscriberBase):
+        def transcribe(self, samples, sample_rate):
+            raise RuntimeError("still offline")
+
+    pipe = _make_pipeline_with_transcriber(Http())
+    errors, retries = [], []
+    pipe.on_error = lambda *args: errors.append(args)
+    pipe.enqueue_segment = retries.append
+    seg = _realtime_segment(5, ConnectionError("dropped"))
+    pipe.handle(seg)
+    assert [e[:2] for e in errors] == [("transcribe", "still offline")]
+    errors[0][2]()
+    assert retries == [seg]
+    assert capsys.readouterr().out == ""
+
+
+def test_http_retry_does_not_paste_after_newer_recording_started(capsys):
+    class Http(TranscriberBase):
+        def transcribe(self, samples, sample_rate):
+            pipe.supersede_fallback()
+            return "old"
+
+    pipe = _make_pipeline_with_transcriber(Http())
+    pipe.handle(_realtime_segment(5, ConnectionError("dropped")))
+    assert capsys.readouterr().out == ""
+
+
 def test_clipboard_snapshot_starts_before_waiting_for_transcript():
     events = []
 

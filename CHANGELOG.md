@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.23] - 2026-12-28
+
+- realtime: if streaming fails and the Parakeet fallback is off, automatically send the full recording again over HTTP instead of showing an error right away.
+
 ## [0.24.22] - 2026-12-28
 
 - paste: save the previous clipboard while the transcription is still running instead of afterwards, so dictated text lands sooner (about 150 ms on a laptop on battery). If transcription and LLM cleanup take longer than 2 seconds, the clipboard is read again right before pasting, so anything copied in the meantime is kept.

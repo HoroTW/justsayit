@@ -48,8 +48,12 @@ Manual recordings stream to the same base URL over WebSocket (`/realtime`)
 with the configured hotwords. Stop requests one final transcript instead of
 repeated HTTP previews. Cancel discards the turn, but audio already sent has
 reached the server. Explicit retries and auto-listen still use HTTP.
+If streaming fails, the full recording is sent again over HTTP, following
+`openai_retries` and `openai_timeout`. If that fails too, the error offers
+Retry. Starting a new recording meanwhile keeps the late text from pasting.
+
 With `openai_realtime_parakeet_fallback = true`, Just Say It prepares the
-local Parakeet model on startup. If streaming fails, Parakeet transcribes
+local Parakeet model on startup and uses it instead. Parakeet transcribes
 recordings up to 15 minutes long in the background. For longer recordings,
 use Retry to send the recording over HTTP. Starting a new recording supersedes
 any pending local result so it cannot paste over the new dictation.

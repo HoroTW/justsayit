@@ -393,18 +393,24 @@ class SegmentPipeline:
                     final_raw = realtime.result(timeout=self.cfg.model.openai_timeout + 15)
                 except Exception:
                     if not self.cfg.model.openai_realtime_parakeet_fallback:
-                        raise
-                    if duration > _MAX_AUTO_FALLBACK_SECONDS:
+                        log.warning("realtime failed; retrying full recording over HTTP", exc_info=True)
+                        final_raw = self.transcriber.transcribe(seg.samples, seg.sample_rate).strip()
+                        if epoch != self._recording_epoch:
+                            # Must not paste into the newer recording's target.
+                            log.warning("newer recording started; not pasting retried text: %r", final_raw)
+                            return
+                    elif duration > _MAX_AUTO_FALLBACK_SECONDS:
                         raise RuntimeError(
                             "Recording exceeds 15 minutes; automatic local fallback skipped. "
                             "Retry to transcribe via HTTP."
                         ) from None
-                    log.warning("realtime failed; transcribing full recording locally with Parakeet",
-                                exc_info=True)
-                    if self.enqueue_segment is not None:
-                        self._start_fallback(seg, epoch)
-                        return
-                    final_raw = self._transcribe_locally(seg)
+                    else:
+                        log.warning("realtime failed; transcribing full recording locally with Parakeet",
+                                    exc_info=True)
+                        if self.enqueue_segment is not None:
+                            self._start_fallback(seg, epoch)
+                            return
+                        final_raw = self._transcribe_locally(seg)
             elif len(pending_samples):
                 final_raw = self.transcriber.transcribe(pending_samples, seg.sample_rate).strip()
             else:

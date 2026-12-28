@@ -461,7 +461,7 @@ wheels = [
 
 [[package]]
 name = "justsayit"
-version = "0.24.22"
+version = "0.24.23"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
