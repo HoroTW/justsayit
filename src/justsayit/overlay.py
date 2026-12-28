@@ -993,6 +993,10 @@ class OverlayWindow(Gtk.ApplicationWindow):
             priority=GLib.PRIORITY_DEFAULT,
         )
 
+    def push_retrying(self) -> None:
+        """Say that the connection failed and the recording is being resent."""
+        GLib.idle_add(self._apply_retrying, priority=GLib.PRIORITY_DEFAULT)
+
     def push_error(
         self,
         stage: str,
@@ -1436,6 +1440,18 @@ class OverlayWindow(Gtk.ApplicationWindow):
             # Show only the OPPOSITE mode button.
             self._redo_cleanup_button.set_visible(last_run_was_assistant)
             self._redo_assistant_button.set_visible(not last_run_was_assistant)
+        return False
+
+    def _apply_retrying(self) -> bool:
+        # A newer recording owns the overlay.
+        if self._state is not State.IDLE:
+            return False
+        self._cancel_linger()
+        self._hide_text_areas()
+        self._collapse_window()
+        self._state_label.set_label("connection failed, retrying…")
+        self._schedule_safety_hide()
+        self.set_visible(True)
         return False
 
     def _apply_error(

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.24] - 2026-12-28
+
+- network: notice a lost connection (for example Wi-Fi switched off) after about 5 seconds instead of waiting for the full request timeout. Before, the overlay could hide itself before any error appeared.
+- overlay: show "connection failed, retrying…" while a recording is sent again, both automatically and after clicking Retry.
+
 ## [0.24.23] - 2026-12-28
 
 - realtime: if streaming fails and the Parakeet fallback is off, automatically send the full recording again over HTTP instead of showing an error right away.

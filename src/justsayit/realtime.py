@@ -15,6 +15,7 @@ import numpy as np
 import soxr
 from websockets.sync.client import connect
 
+from justsayit._http import UNREACHABLE_SECONDS, drop_when_unreachable
 from justsayit.config import Config, resolve_secret
 
 log = logging.getLogger(__name__)
@@ -85,7 +86,8 @@ class RealtimeSession:
                  'transcription': transcription, 'turn_detection': None}
         converter = soxr.ResampleStream(self._cfg.audio.sample_rate, 24000, 1, dtype='float32')
         with connect(url, additional_headers={'Authorization': f'Bearer {key}'},
-                     compression=None, open_timeout=10, close_timeout=1) as ws:
+                     compression=None, open_timeout=UNREACHABLE_SECONDS, close_timeout=1) as ws:
+            drop_when_unreachable(ws.socket)
             ws.send(json.dumps({'type': 'session.update', 'session': {
                 'type': 'transcription', 'audio': {'input': audio}}}))
             _receive(ws, 'session.updated', 15)

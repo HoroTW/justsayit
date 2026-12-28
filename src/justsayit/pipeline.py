@@ -116,6 +116,8 @@ class SegmentPipeline:
         eq = self.enqueue_segment
         def _retry() -> None:
             try:
+                if self.overlay is not None:
+                    self.overlay.push_retrying()
                 eq(seg)
             except Exception:
                 log.exception("retry re-enqueue failed")
@@ -394,6 +396,8 @@ class SegmentPipeline:
                 except Exception:
                     if not self.cfg.model.openai_realtime_parakeet_fallback:
                         log.warning("realtime failed; retrying full recording over HTTP", exc_info=True)
+                        if self.overlay is not None:
+                            self.overlay.push_retrying()
                         final_raw = self.transcriber.transcribe(seg.samples, seg.sample_rate).strip()
                         if epoch != self._recording_epoch:
                             # Must not paste into the newer recording's target.
