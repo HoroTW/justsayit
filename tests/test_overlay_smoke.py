@@ -148,6 +148,21 @@ def test_late_paste_does_not_hide_next_recording():
         overlay.destroy()
 
 
+def test_error_with_retry_stays_until_dismissed():
+    overlay = _construct_overlay()
+    assert isinstance(overlay, OverlayWindow), overlay
+    try:
+        overlay._apply_error("transcribe", "offline", None)
+        assert overlay._linger_source is not None
+        overlay._apply_error("transcribe", "offline", lambda: None)
+        assert overlay._linger_source is None
+        overlay._start_linger()
+        assert overlay._linger_source is None
+        assert overlay.get_visible()
+    finally:
+        overlay.destroy()
+
+
 def test_partial_text_uses_uncertain_opacity_until_final_result():
     overlay = _construct_overlay()
     assert isinstance(overlay, OverlayWindow), overlay

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.25] - 2026-12-28
+
+- overlay: `anchor` also accepts `"left"` and `"right"`, centered on that edge.
+- overlay: errors that offer Retry stay visible until you close them or start a new recording, so the recording is no longer lost after 15 seconds.
+
 ## [0.24.24] - 2026-12-28
 
 - network: notice a lost connection (for example Wi-Fi switched off) after about 5 seconds instead of waiting for the full request timeout. Before, the overlay could hide itself before any error appeared.

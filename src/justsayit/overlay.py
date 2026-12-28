@@ -546,7 +546,7 @@ def _install_scaled_css_once(scale: float, scale_class: str) -> None:
 
 
 class OverlayWindow(Gtk.ApplicationWindow):
-    """Bottom-anchored layer-shell window."""
+    """Layer-shell window centered on one edge of the output."""
 
     def __init__(
         self,
@@ -613,11 +613,11 @@ class OverlayWindow(Gtk.ApplicationWindow):
         # compositor routes key events to us only when the user clicks the
         # pill, then back to the previous window when they click elsewhere).
         Gtk4LayerShell.set_keyboard_mode(self, Gtk4LayerShell.KeyboardMode.NONE)
-        edge = (
-            Gtk4LayerShell.Edge.TOP
-            if cfg.overlay.anchor == "top"
-            else Gtk4LayerShell.Edge.BOTTOM
-        )
+        edge = {
+            "top": Gtk4LayerShell.Edge.TOP,
+            "left": Gtk4LayerShell.Edge.LEFT,
+            "right": Gtk4LayerShell.Edge.RIGHT,
+        }.get(cfg.overlay.anchor, Gtk4LayerShell.Edge.BOTTOM)
         Gtk4LayerShell.set_anchor(self, edge, True)
         Gtk4LayerShell.set_margin(self, edge, self._scaled_px(cfg.overlay.margin))
         Gtk4LayerShell.set_exclusive_zone(self, 0)
@@ -1005,9 +1005,10 @@ class OverlayWindow(Gtk.ApplicationWindow):
     ) -> None:
         """Show an amber error pill with *msg* and optional retry button.
 
-        Stays visible for ``result_linger_ms * 3`` (errors deserve more
-        reading time) before auto-dismissing. Clicking the pill cancels
-        the auto-close (reuses ``_on_result_clicked``).
+        With a retry button it stays until dismissed, because the recording
+        is lost with it. Otherwise it stays for ``result_linger_ms * 3``
+        (errors deserve more reading time); clicking the pill cancels the
+        auto-close (reuses ``_on_result_clicked``).
         """
         GLib.idle_add(
             self._apply_error, stage, msg, retry_cb,
@@ -1500,9 +1501,10 @@ class OverlayWindow(Gtk.ApplicationWindow):
             self.set_visible(True)
         self.present()
 
-        # Linger 3× the normal result time before auto-dismissing.
+        # Linger 3× the normal result time before auto-dismissing, but never
+        # take away a retry: the recording is gone once the pill closes.
         ms = self._cfg.overlay.result_linger_ms * 3
-        if ms > 0:
+        if ms > 0 and retry_cb is None:
             self._linger_source = GLib.timeout_add(ms, self._finish_linger)
         return False
 

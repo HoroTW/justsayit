@@ -225,7 +225,7 @@ class ModelConfig:
 @dataclass
 class OverlayConfig:
     enabled: bool = True
-    # "bottom" or "top" edge of the output.
+    # "bottom", "top", "left" or "right" edge of the output, centered on it.
     anchor: str = "bottom"
     # Global visual scale for the overlay UI. Values above 1.0 make the pill,
     # fonts, controls, margins, and expanded result area larger.

@@ -118,7 +118,8 @@ and we go back to idle. The hotkey still works alongside VAD.
 
 ## Overlay
 
-A small rounded bar at the bottom of your screen. The dot colour:
+A small rounded bar at the bottom of your screen, or at another edge with
+`overlay.anchor = "top"`, `"left"` or `"right"`. The dot colour:
 
 | colour | state |
 |--------|-------|
@@ -130,6 +131,7 @@ A small rounded bar at the bottom of your screen. The dot colour:
 The bar fills as your mic input gets louder. The overlay only appears
 while a recording is active and lingers for `overlay.result_linger_ms`
 (default 5 s) after a successful paste so you can read the result.
+Errors that offer Retry stay until you close them or start a new recording.
 When the LLM emits a "thinking" preamble (e.g. Gemma's `<|channel>...`
 block), it's shown above the cleaned text — only the cleaned text gets
 pasted.
